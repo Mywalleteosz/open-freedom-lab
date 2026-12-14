@@ -25,7 +25,9 @@ into PASS or FAIL decisions.
 
 - The entry point refuses to run unless effective UID is root.
 - It additionally verifies that its own file and every parent directory are
-  root-owned and not group/other-writable. Running this project copy as root is
+  root-owned, owner-searchable, and not group/other-writable. The same parent
+  directory checks apply to fixed child executables and sysctl paths. Running
+  this project copy as root is
   intentionally rejected.
 - Fixed child executables are checked for trusted path, root ownership, safe
   parent directories, regular-file type, executable bit, and opened-FD integrity.

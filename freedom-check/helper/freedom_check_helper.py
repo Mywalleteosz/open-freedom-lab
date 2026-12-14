@@ -128,7 +128,10 @@ def verify_executable(path):
  current="/"
  for part in [x for x in path.split("/") if x][:-1]:
   current=os.path.join(current,part); st=os.lstat(current)
-  if not stat.S_ISDIR(st.st_mode) or st.st_uid!=0 or st.st_mode&(stat.S_IWGRP|stat.S_IWOTH): raise HelperError("untrusted executable directory")
+  if (not stat.S_ISDIR(st.st_mode) or st.st_uid!=0
+      or st.st_mode&(stat.S_IWGRP|stat.S_IWOTH)
+      or not st.st_mode&stat.S_IXUSR):
+   raise HelperError("untrusted executable directory")
  st=os.lstat(path)
  if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or st.st_mode&(stat.S_IWGRP|stat.S_IWOTH) or not st.st_mode&(stat.S_IXUSR|stat.S_IXGRP|stat.S_IXOTH): raise HelperError("untrusted executable")
 
@@ -264,7 +267,8 @@ def verify_sysctl_path(path):
   current=os.path.join(current,part)
   info=os.lstat(current)
   if (not stat.S_ISDIR(info.st_mode) or info.st_uid!=0
-      or info.st_mode&(stat.S_IWGRP|stat.S_IWOTH)):
+      or info.st_mode&(stat.S_IWGRP|stat.S_IWOTH)
+      or not info.st_mode&stat.S_IXUSR):
    raise HelperError("sysctl parent directory is not trusted")
 
 def collect(op,runner=run,read_text=None):
@@ -323,7 +327,9 @@ def verify_self_integrity(path):
  for part in parts[:-1]:
   current=os.path.join(current,part)
   info=os.lstat(current)
-  if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_mode&(stat.S_IWGRP|stat.S_IWOTH):
+  if (not stat.S_ISDIR(info.st_mode) or info.st_uid!=0
+      or info.st_mode&(stat.S_IWGRP|stat.S_IWOTH)
+      or not info.st_mode&stat.S_IXUSR):
    raise HelperError("Helper parent directory is not trusted")
  info=os.lstat(path)
  if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0
