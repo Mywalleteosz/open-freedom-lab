@@ -9,7 +9,8 @@ from freedom_check.collectors import (
     SystemCollector, _parse_ip_brief, _parse_ip_json, _parse_nft_ruleset,
     _parse_os_release, _parse_ss, _parse_sshd_state, _parse_suid_sgid, _parse_mount_inventory,
     _parse_log_retention_names, _parse_ssh_unit_inventory, _parse_rpm_inventory,
-    _evaluate_altlinux_security_updates, _read_fixed_file,
+    _evaluate_altlinux_security_updates, _parse_smb_unit_inventory,
+    _parse_smb_processes, _parse_smb_listeners, _read_fixed_file,
 )
 from freedom_check.contracts import CollectorContext, CollectorStatus, Evidence
 
@@ -396,13 +397,22 @@ class CollectorBehaviorTests(unittest.TestCase):
             b"LoadState=loaded\nActiveState=inactive\n"
             b"SubState=dead\nUnitFileState=disabled\n"
         )
-        first = mock.Mock(status="ok", truncated=False, error_code=None)
-        first.stdout = inactive
-        second = mock.Mock(status="ok", truncated=False, error_code=None)
-        second.stdout = inactive
+        outputs = [
+            inactive,
+            inactive,
+            b"smb.service loaded inactive dead Samba SMB daemon\n",
+            b"smbd.socket loaded inactive dead Samba socket\n",
+            b"systemd\nsshd\n",
+            b"tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\nudp UNCONN 0 0 0.0.0.0:68 0.0.0.0:*\n",
+        ]
+        results = []
+        for output in outputs:
+            result = mock.Mock(status="ok", truncated=False, error_code=None)
+            result.stdout = output
+            results.append(result)
 
         collector = SecurityCollector(runner=mock.Mock())
-        collector.runner.run.side_effect = [first, second]
+        collector.runner.run.side_effect = results
 
         evidence = collector._collect_source(
             "samba-metadata", context(["samba-metadata"])
@@ -411,12 +421,61 @@ class CollectorBehaviorTests(unittest.TestCase):
         self.assertEqual(evidence.status, CollectorStatus.OK)
         self.assertEqual(evidence.data["services"]["smb"]["active_state"], "inactive")
         self.assertEqual(evidence.data["services"]["nmb"]["active_state"], "inactive")
+        self.assertEqual(evidence.data["unit_services"]["count"], 1)
+        self.assertEqual(evidence.data["unit_sockets"]["count"], 1)
+        self.assertEqual(evidence.data["processes"]["processes"], [])
+        self.assertEqual(evidence.data["listeners"]["listeners"], [])
         self.assertFalse(evidence.data["configuration_inspected"])
         self.assertFalse(evidence.data["network_probes_performed"])
+        self.assertFalse(evidence.data["process_arguments_collected"])
+        self.assertFalse(evidence.data["listener_addresses_collected"])
         self.assertEqual(
             [call.args[0] for call in collector.runner.run.call_args_list],
-            ["systemd.smb_state", "systemd.nmb_state"],
+            [
+                "systemd.smb_state", "systemd.nmb_state",
+                "systemd.smb_services", "systemd.smb_sockets",
+                "security.smb_processes", "security.smb_listeners",
+            ],
         )
+
+    def test_smb_unit_parser_keeps_only_relevant_unit_metadata(self):
+        parsed = _parse_smb_unit_inventory(
+            "smb.service loaded active running Samba server\n"
+            "cups.service loaded active running CUPS\n"
+            "ksmbd.socket loaded inactive dead Kernel SMB socket\n"
+        )
+        self.assertEqual(parsed["count"], 2)
+        self.assertEqual(
+            [row["unit"] for row in parsed["units"]],
+            ["smb.service", "ksmbd.socket"],
+        )
+        self.assertNotIn("Samba server", repr(parsed))
+
+    def test_smb_process_parser_keeps_only_allowlisted_names(self):
+        parsed = _parse_smb_processes(
+            "systemd\nkworker/0:0H-events_highpri\nsmbd\nsshd\nksmbd.mountd\n"
+        )
+        self.assertEqual(parsed["processes"], ["ksmbd.mountd", "smbd"])
+        self.assertNotIn("systemd", repr(parsed))
+
+    def test_smb_listener_parser_keeps_protocol_and_port_only(self):
+        parsed = _parse_smb_listeners(
+            "tcp LISTEN 0 128 0.0.0.0:445 0.0.0.0:*\n"
+            "udp UNCONN 0 0 [::]:137 [::]:*\n"
+            "tcp LISTEN 0 128 127.0.0.1:22 0.0.0.0:*\n"
+        )
+        self.assertEqual(parsed["listeners"], [
+            {"protocol": "tcp", "port": 445},
+            {"protocol": "udp", "port": 137},
+        ])
+        self.assertNotIn("0.0.0.0", repr(parsed))
+        self.assertNotIn("127.0.0.1", repr(parsed))
+
+    def test_smb_parsers_reject_oversized_or_malformed_inventory(self):
+        self.assertIsNone(_parse_smb_unit_inventory("\n".join(["bad"] * 513)))
+        self.assertIsNone(_parse_smb_processes("bad\x00process"))
+        self.assertIsNone(_parse_smb_processes("x" * 65))
+        self.assertIsNone(_parse_smb_listeners("not ss output"))
 
     def test_samba_metadata_permission_error_is_unavailable(self):
         denied = mock.Mock(

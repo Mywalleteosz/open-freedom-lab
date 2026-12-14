@@ -353,6 +353,103 @@ def _parse_sshd_state(output):
     }
 
 
+SMB_PROCESS_NAMES = {
+    "smbd", "nmbd", "winbindd", "ksmbd", "ksmbd.mountd",
+    "samba", "samba-bgqd", "samba-dcerpcd", "samba-rpcd",
+    "samba-dnsupdate", "samba-gpupdate", "samba-spoolssd",
+}
+
+
+def _is_smb_unit_name(unit):
+    if not isinstance(unit, str) or len(unit) > 256:
+        return False
+    lowered = unit.lower()
+    return unit.endswith((".service", ".socket")) and any(
+        marker in lowered for marker in ("smb", "samba", "nmb", "winbind", "ksmbd")
+    )
+
+
+def _parse_smb_unit_inventory(output):
+    """Retain only SMB-related systemd unit names and runtime states."""
+    rows = []
+    malformed = 0
+    lines = output.splitlines()
+    if len(lines) > 512:
+        return None
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 4:
+            malformed += 1
+            continue
+        unit, load_state, active_state, sub_state = fields[:4]
+        if not _is_smb_unit_name(unit):
+            continue
+        if (load_state not in ("loaded", "not-found", "masked", "error")
+                or active_state not in ("active", "reloading", "inactive", "failed",
+                                        "activating", "deactivating")
+                or len(sub_state) > 64):
+            malformed += 1
+            continue
+        rows.append({
+            "unit": unit,
+            "load_state": load_state,
+            "active_state": active_state,
+            "sub_state": sub_state,
+        })
+    return {"units": rows, "count": len(rows), "malformed_lines": malformed}
+
+
+def _parse_smb_processes(output):
+    """Retain names of known SMB server daemons only; never retain arguments or PIDs."""
+    rows = []
+    lines = output.splitlines()
+    if len(lines) > 4096:
+        return None
+    for line in lines:
+        name = line.strip()
+        if not name:
+            continue
+        if len(name) > 64 or not name.isprintable():
+            return None
+        lowered = name.lower()
+        if lowered in SMB_PROCESS_NAMES or lowered.startswith("samba-"):
+            rows.append(lowered)
+    unique = sorted(set(rows))
+    return {"processes": unique, "process_count": len(unique)}
+
+
+def _parse_smb_listeners(output):
+    """Retain protocol/port only for the standard SMB and NetBIOS listener ports."""
+    rows = []
+    lines = output.splitlines()
+    if len(lines) > 1024:
+        return None
+    for line in lines:
+        fields = line.split()
+        if not fields:
+            continue
+        protocol = fields[0].lower()
+        if protocol not in ("tcp", "tcp6", "udp", "udp6") or len(fields) < 5:
+            return None
+        local_endpoint = fields[4]
+        if ":" not in local_endpoint:
+            return None
+        port_text = local_endpoint.rsplit(":", 1)[1]
+        if not port_text.isdigit():
+            return None
+        port = int(port_text)
+        expected = (protocol.startswith("tcp") and port in (139, 445)) or (
+            protocol.startswith("udp") and port in (137, 138)
+        )
+        if expected:
+            rows.append({"protocol": "tcp" if protocol.startswith("tcp") else "udp",
+                         "port": port})
+    unique = sorted({(item["protocol"], item["port"]) for item in rows})
+    return {"listeners": [{"protocol": proto, "port": port}
+                          for proto, port in unique],
+            "listener_count": len(unique)}
+
+
 def _parse_ssh_unit_inventory(output):
     """Retain names/states for a bounded allowlist of SSH daemon unit names."""
     allowed = {"sshd.service", "ssh.service", "dropbear.service"}
@@ -851,7 +948,6 @@ class BaseCollector:
                         context, source_id,
                         result.error_code or "COMMAND_NONZERO_EXIT",
                     )
-
                 service = _parse_sshd_state(
                     result.stdout.decode("utf-8", "replace")
                 )
@@ -861,13 +957,45 @@ class BaseCollector:
                     )
                 services[label] = service
 
+            inventories = {}
+            for label, command_id, parser in (
+                ("services", "systemd.smb_services", _parse_smb_unit_inventory),
+                ("sockets", "systemd.smb_sockets", _parse_smb_unit_inventory),
+                ("processes", "security.smb_processes", _parse_smb_processes),
+                ("listeners", "security.smb_listeners", _parse_smb_listeners),
+            ):
+                result = self.runner.run(command_id)
+                if result.status != "ok" or result.truncated:
+                    if result.error_code in (
+                        "COMMAND_PERMISSION_DENIED", "SOURCE_PERMISSION_DENIED"
+                    ):
+                        return self._error_evidence(
+                            context, source_id, "SOURCE_PERMISSION_DENIED"
+                        )
+                    return self._error_evidence(
+                        context, source_id,
+                        result.error_code or "COMMAND_NONZERO_EXIT",
+                    )
+                parsed = parser(result.stdout.decode("utf-8", "replace"))
+                if parsed is None:
+                    return self._error_evidence(
+                        context, source_id, "DATA_PARSE_ERROR"
+                    )
+                inventories[label] = parsed
+
             return Evidence(
                 _evidence_id(context.audit_id, source_id), source_id, _now(),
                 CollectorStatus.OK,
                 {
                     "services": services,
+                    "unit_services": inventories["services"],
+                    "unit_sockets": inventories["sockets"],
+                    "processes": inventories["processes"],
+                    "listeners": inventories["listeners"],
                     "configuration_inspected": False,
                     "network_probes_performed": False,
+                    "process_arguments_collected": False,
+                    "listener_addresses_collected": False,
                 },
                 [],
             )

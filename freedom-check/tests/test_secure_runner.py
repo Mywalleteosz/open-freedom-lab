@@ -32,6 +32,10 @@ class SecureRunnerContractTests(unittest.TestCase):
             ("list-unit-files", "--type=service", "--no-legend", "--no-pager"),
         )
         self.assertIn("security.suid_sgid", DEFAULT_REGISTRY.ids())
+        self.assertIn("systemd.smb_services", DEFAULT_REGISTRY.ids())
+        self.assertIn("systemd.smb_sockets", DEFAULT_REGISTRY.ids())
+        self.assertIn("security.smb_processes", DEFAULT_REGISTRY.ids())
+        self.assertIn("security.smb_listeners", DEFAULT_REGISTRY.ids())
         self.assertIn("privacy.mount_inventory", DEFAULT_REGISTRY.ids())
         mount_spec = DEFAULT_REGISTRY.get("privacy.mount_inventory")
         self.assertEqual(mount_spec.executable, "/bin/findmnt")
@@ -98,6 +102,26 @@ class SecureRunnerContractTests(unittest.TestCase):
                     "show", "-p", "LoadState", "-p", "ActiveState",
                     "-p", "SubState", "-p", "UnitFileState", unit,
                 ))
+
+    def test_smb_inventory_commands_are_fixed_and_shell_free(self):
+        expected = {
+            "systemd.smb_services": (
+                "/bin/systemctl",
+                ("list-units", "--all", "--type=service", "--no-legend", "--no-pager"),
+            ),
+            "systemd.smb_sockets": (
+                "/bin/systemctl",
+                ("list-units", "--all", "--type=socket", "--no-legend", "--no-pager"),
+            ),
+            "security.smb_processes": ("/bin/ps", ("-eo", "comm=")),
+            "security.smb_listeners": ("/usr/sbin/ss", ("-H", "-lntu")),
+        }
+        for command_id, (executable, args) in expected.items():
+            with self.subTest(command_id=command_id):
+                spec = DEFAULT_REGISTRY.get(command_id)
+                self.assertEqual(spec.executable, executable)
+                self.assertEqual(spec.args, args)
+                self.assertNotIn("shell", spec.args)
 
     def test_nonzero_permission_error_is_classified_without_retaining_text(self):
         self.assertEqual(_nonzero_error_code(b"netlink: Error: Operation not permitted"),

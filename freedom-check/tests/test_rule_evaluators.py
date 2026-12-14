@@ -468,10 +468,25 @@ class NewSecurityEvaluatorTests(unittest.TestCase):
 
 
 class SambaEvaluatorTests(unittest.TestCase):
-    def evaluate_samba(self, services):
+    def evaluate_samba(self, services, processes=None, listeners=None,
+                       unit_services=None, unit_sockets=None):
         return evaluate_rule(
             DEFAULT_REGISTRY.get("FW-013"),
-            [ev("FW-013", {"services": services})],
+            [ev("FW-013", {
+                "services": services,
+                "unit_services": unit_services if unit_services is not None else {
+                    "count": 0, "malformed_lines": 0, "units": [],
+                },
+                "unit_sockets": unit_sockets if unit_sockets is not None else {
+                    "count": 0, "malformed_lines": 0, "units": [],
+                },
+                "processes": processes if processes is not None else {
+                    "process_count": 0, "processes": [],
+                },
+                "listeners": listeners if listeners is not None else {
+                    "listener_count": 0, "listeners": [],
+                },
+            })],
         )
 
     def inactive(self):
@@ -509,6 +524,34 @@ class SambaEvaluatorTests(unittest.TestCase):
             "smb": invalid,
             "nmb": self.inactive(),
         })
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+
+    def test_known_smb_process_is_unknown(self):
+        result = self.evaluate_samba(
+            {"smb": self.inactive(), "nmb": self.inactive()},
+            processes={"process_count": 1, "processes": ["smbd"]},
+        )
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+        self.assertIn("process", result.reason.lower())
+
+    def test_standard_smb_listener_is_unknown(self):
+        result = self.evaluate_samba(
+            {"smb": self.inactive(), "nmb": self.inactive()},
+            listeners={"listener_count": 1,
+                       "listeners": [{"protocol": "tcp", "port": 445}]},
+        )
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+        self.assertIn("listener", result.reason.lower())
+
+    def test_active_custom_smb_unit_is_unknown(self):
+        result = self.evaluate_samba(
+            {"smb": self.inactive(), "nmb": self.inactive()},
+            unit_services={
+                "count": 1, "malformed_lines": 0,
+                "units": [{"unit": "custom-samba.service",
+                           "active_state": "active"}],
+            },
+        )
         self.assertEqual(result.status, FindingStatus.UNKNOWN)
 
     def test_malformed_samba_evidence_is_unknown(self):
