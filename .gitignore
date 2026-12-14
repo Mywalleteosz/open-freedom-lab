@@ -1,0 +1,62 @@
+# Python bytecode and test caches
+**/__pycache__/
+*.py[cod]
+**/*.egg-info/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments
+**/.venv/
+**/venv/
+**/env/
+
+# Local environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Local audit databases and runtime data
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+**/data/*
+!**/data/.gitkeep
+
+# Local backup / pre-change snapshots; keep on disk, do not publish
+*.pre-*
+*.bak
+*.orig
+*.rej
+*~
+
+# Generated builds and release artifacts
+**/build/
+**/dist/
+**/.wheels/
+
+# Private keys and local credentials
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+*.swo
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

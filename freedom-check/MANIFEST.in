@@ -1,0 +1,9 @@
+include CHANGELOG.md
+include CONTRIBUTING.md
+include SECURITY.md
+include README.md
+include LICENSE
+include NOTICE
+recursive-include docs *.md *.xml
+recursive-include helper *.py *.md
+recursive-include tests *.py

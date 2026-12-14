@@ -1,0 +1,61 @@
+# Current Release Candidate Review — 0.1.0rc1
+
+## Candidate identity
+
+- Project: Freedom Check (within the Open Freedom Lab umbrella repository)
+- Version: 0.1.0rc1
+- Review point: 2026-12-14 clean-source verification
+- License: Apache License 2.0 (`Apache-2.0`)
+- Target: Linux desktop; validation host is Simply Linux 10.4 / ALT Linux p10, x86_64
+- Python: 3.9.20
+- Runtime dependencies: Python standard library only
+- Build backend: `setuptools.build_meta`
+- Status: validated development candidate; not a stable release and not published
+
+## Source and test validation
+
+- 37 catalog rules: Security 13, Network 12, Privacy 12.
+- All 37 rule IDs have registered evaluator functions; no missing or orphan evaluator registrations.
+- Clean temporary source copy contains zero `*.pre-*` backup files and excludes previous `build/` and `dist/` artifacts.
+- Full existing working-tree test suite: **438 passed**.
+- Clean publication-source test run: **433 passed, 5 skipped**. The five skips are P50.26 staged Helper release-artifact checks; the optional staged binary is intentionally excluded with historical build/dist outputs. Helper source and tests are included in the sdist.
+- Python 3.9.20 compilation check: passed.
+- Fresh wheel and sdist builds from the clean source copy: passed.
+- The sdist contains project documentation, helper source, and tests as declared in `MANIFEST.in`.
+- Fresh temporary virtual environment installation from the newly built wheel: passed.
+- Installed CLI smoke checks: `freedom-check version`, `freedom-check system`, and `freedom-check rules list` passed; 37 rules were listed.
+- Installed package dependency check: `pip check` reported no broken requirements.
+
+## Package contents
+
+Artifacts were built in `/tmp/freedom-check-prepub-dist/`. They are temporary verification outputs and are not copied into the repository. SHA-256 values were captured during the local build verification and can be regenerated with `sha256sum` against the resulting artifacts.
+
+The wheel contains the installable Python CLI package and license metadata. The source distribution additionally includes documentation, tests, and the Helper source tree. The Helper is not installed as a privileged system service by the wheel.
+
+## Security boundaries and limitations
+
+The application is designed for local, read-only inspection, fixed command IDs and arguments, bounded subprocess execution/output, no automatic sudo, no automatic remediation, sanitized evidence, conservative UNKNOWN handling, optional local persistence, and no application-initiated network access in the normal audit path.
+
+FW-013 evaluates only the inspected `smb` and `nmb` systemd service metadata and can confirm those services inactive. It does not inspect Samba configuration, shares, custom units, standalone processes, other SMB servers, or network exposure. FW-002 remains UNKNOWN in live audits because a verified package-security-advisory evidence source is unavailable. Other rules also have the documented inventory and heuristic limitations in [rule evaluator coverage](rule-evaluators.md) and [known limitations](limitations.md).
+
+No live desktop audit was run as part of this packaging verification. Tests use fixtures/mocks and do not establish host security. This is not a penetration test or independent security certification.
+
+## Historical artifacts
+
+Existing P9/P29 archives under the project-local `dist/` directory are historical snapshots. They were left untouched on disk and excluded from the clean source copy and umbrella Git ignore rules. The new verification artifacts above were built separately in `/tmp`.
+
+## Release decision
+
+The current evidence supports a **locally validated development candidate**. Repository preparation status as of 2026-12-14:
+- The umbrella Git repository is initialized on `main`.
+- A public, empty GitHub repository exists at `https://github.com/Mywalleteosz/open-freedom-lab`.
+- Git author identity is configured locally for this repository only.
+- No files have been staged; the Git index is empty.
+- No commit, tag, remote configuration, push, or GitHub release has been created.
+
+Staging, committing, tagging, configuring a remote, pushing source, and creating a release remain separate actions requiring explicit approval. This document records repository state; it does not itself authorize those actions.
+
+The following remain outside this verification:
+- deployment or package publication;
+- privileged Helper installation or polkit changes;
+- a live host audit or stable-release claim.

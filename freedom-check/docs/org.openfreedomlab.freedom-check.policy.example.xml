@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- REVIEW FIXTURE ONLY. Do not install without validating target ALT Linux
+       Polkit/pkexec policy semantics and duplicate-action behavior. -->
+  <action id="org.openfreedomlab.freedom-check.helper">
+    <description>Run the Open Freedom Lab read-only security helper</description>
+    <message>Authentication is required to run the Freedom Check read-only helper</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/freedom-check-helper</annotate>
+  </action>
+</policyconfig>

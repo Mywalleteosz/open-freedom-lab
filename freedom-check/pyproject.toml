@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freedom-check"
+version = "0.1.0rc1"
+description = "Local-first, read-only security, network, and privacy audit CLI for Linux desktops."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+freedom-check = "freedom_check.cli:main"
+
+[tool.setuptools]
+packages = ["freedom_check"]
