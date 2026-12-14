@@ -877,30 +877,63 @@ def _not_implemented(rule, items, context):
 def _fw013(rule, items, context):
     data = _data(items)
     services = data.get("services")
+    unit_services = data.get("unit_services")
+    unit_sockets = data.get("unit_sockets")
+    processes = data.get("processes")
+    listeners = data.get("listeners")
 
     if not isinstance(services, dict):
-        return _unknown("Samba service state evidence is missing or malformed.")
-
+        return _unknown("The fixed Samba service-state evidence is missing or malformed.")
     for name in ("smb", "nmb"):
         service = services.get(name)
         if not isinstance(service, dict):
             return _unknown("Samba {} service state is missing or malformed.".format(name))
-
         if service.get("load_state") not in ("loaded", "not-found", "masked"):
             return _unknown("Samba {} service load state is invalid.".format(name))
-
         if service.get("active_state") != "inactive":
             return _unknown(
-                "A Samba service is not confirmed inactive; configuration and network exposure were not evaluated."
+                "A primary Samba service is not confirmed inactive; server presence requires review."
             )
 
+    for label, inventory in (("service", unit_services), ("socket", unit_sockets)):
+        if not isinstance(inventory, dict) or not isinstance(inventory.get("units"), list):
+            return _unknown("The SMB-related systemd {} inventory is missing or malformed.".format(label))
+        if (not isinstance(inventory.get("count"), int)
+                or isinstance(inventory.get("count"), bool)
+                or inventory["count"] != len(inventory["units"])
+                or not isinstance(inventory.get("malformed_lines"), int)
+                or inventory["malformed_lines"] != 0):
+            return _unknown("The SMB-related systemd {} inventory is incomplete.".format(label))
+        for unit in inventory["units"]:
+            if not isinstance(unit, dict) or not isinstance(unit.get("unit"), str):
+                return _unknown("The SMB-related systemd {} inventory contains malformed data.".format(label))
+            if unit.get("active_state") != "inactive":
+                return _unknown("An SMB-related systemd {} unit is not inactive.".format(label))
+
+    if not isinstance(processes, dict) or not isinstance(processes.get("processes"), list):
+        return _unknown("The SMB server process inventory is missing or malformed.")
+    if (not isinstance(processes.get("process_count"), int)
+            or isinstance(processes.get("process_count"), bool)
+            or processes["process_count"] != len(processes["processes"])
+            or not all(isinstance(name, str) for name in processes["processes"])):
+        return _unknown("The SMB server process inventory count is invalid.")
+    if processes["processes"]:
+        return _unknown("A known SMB server process is present; its configuration and exposure require review.")
+
+    if not isinstance(listeners, dict) or not isinstance(listeners.get("listeners"), list):
+        return _unknown("The SMB listener inventory is missing or malformed.")
+    if (not isinstance(listeners.get("listener_count"), int)
+            or isinstance(listeners.get("listener_count"), bool)
+            or listeners["listener_count"] != len(listeners["listeners"])):
+        return _unknown("The SMB listener inventory count is invalid.")
+    if listeners["listeners"]:
+        return _unknown("A standard SMB or NetBIOS listener port is open locally; its exposure requires review.")
 
     return _result(
         FindingStatus.PASS,
-        "The inspected SMB and NetBIOS Samba systemd services are inactive.",
+        "No active SMB-related systemd unit, known SMB server process, or standard SMB listener was found in the inspected inventories.",
         Confidence.MEDIUM,
-        "This does not rule out custom Samba units, standalone processes, other SMB servers, "
-        "or network exposure. Samba configuration and shares were not inspected.",
+        "The check covers fixed systemd service/socket inventories, an allowlist of daemon process names, and TCP 139/445 plus UDP 137/138. It does not inspect Samba configuration or shares, custom daemons with other names, non-standard SMB ports, or remote network exposure.",
     )
 
 
