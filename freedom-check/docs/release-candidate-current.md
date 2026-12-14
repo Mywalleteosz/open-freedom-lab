@@ -53,7 +53,7 @@ The current evidence supports a **locally validated development candidate**. Sou
 - The local `main` branch tracks `origin/main`; the baseline working tree was clean after publication.
 - Git author identity is configured locally for this repository only.
 
-A follow-up documentation correction and CI workflow are being prepared separately on `chore/github-actions-ci`. They are not part of the published `main` branch unless separately reviewed and merged. No version tag or GitHub Release has been created. The Python package has not been published to a package index.
+This documentation and CI update is proposed in pull request #1 from `chore/github-actions-ci`. It is not part of `main` until the pull request is reviewed and merged. No version tag or GitHub Release has been created. The Python package has not been published to a package index.
 
 The following remain outside this verification:
 - deployment or package publication;
