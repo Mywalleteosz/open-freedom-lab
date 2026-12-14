@@ -11,6 +11,26 @@ class HelperHardeningP5029Tests(unittest.TestCase):
         parent=fake_stat(stat.S_IFDIR|0o755); artifact=fake_stat(stat.S_IFREG|0o755)
         with mock.patch.object(helper.os,"lstat",side_effect=[parent,parent,parent,artifact]):
             helper.verify_self_integrity(path)
+    def test_self_integrity_rejects_parent_without_owner_search_permission(self):
+        path=helper.os.path.abspath("/usr/local/libexec/freedom-check-helper")
+        unsearchable=fake_stat(stat.S_IFDIR|0o644)
+        with mock.patch.object(helper.os,"lstat",return_value=unsearchable):
+            with self.assertRaisesRegex(helper.HelperError,"Helper parent directory is not trusted"):
+                helper.verify_self_integrity(path)
+
+    def test_executable_rejects_parent_without_owner_search_permission(self):
+        unsearchable=fake_stat(stat.S_IFDIR|0o644)
+        with mock.patch.object(helper.os,"lstat",return_value=unsearchable):
+            with self.assertRaisesRegex(helper.HelperError,"untrusted executable directory"):
+                helper.verify_executable("/usr/bin/systemctl")
+
+    def test_sysctl_parent_rejects_missing_owner_search_permission(self):
+        path=helper.KERNEL["randomize_va_space"]
+        unsearchable=fake_stat(stat.S_IFDIR|0o644)
+        with mock.patch.object(helper.os,"lstat",return_value=unsearchable):
+            with self.assertRaisesRegex(helper.HelperError,"sysctl parent directory is not trusted"):
+                helper.verify_sysctl_path(path)
+
     def test_self_integrity_rejects_non_root_owned_file(self):
         path=helper.os.path.abspath("/usr/local/libexec/freedom-check-helper")
         parent=fake_stat(stat.S_IFDIR|0o755); artifact=fake_stat(stat.S_IFREG|0o755,uid=500)
