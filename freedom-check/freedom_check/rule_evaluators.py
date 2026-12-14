@@ -192,11 +192,72 @@ def _fw002(rule, items, context):
     if manager not in ("apt", "rpm"):
         return _unknown("Package manager metadata is missing or unsupported.")
     if state != "current":
-        if data.get("reason_code") == "SECURITY_ADVISORY_METADATA_UNAVAILABLE":
+        reason_code = data.get("reason_code")
+        if reason_code == "SECURITY_ADVISORY_METADATA_UNAVAILABLE":
             return _unknown("The detected package manager does not expose a verified security-advisory classification source; ordinary upgrades cannot be treated as security updates.")
+        if isinstance(reason_code, str) and reason_code.startswith("SECURITY_ADVISORY_CACHE_"):
+            return _unknown("A fresh, validated ALTRepo security-advisory cache is unavailable; run the explicit advisory refresh command.")
+        if reason_code == "PACKAGE_EPOCH_UNSUPPORTED":
+            return _unknown("One or more installed package epochs cannot be compared safely with ALTRepo package versions.")
+        if reason_code == "ALT_LINUX_BRANCH_UNSUPPORTED":
+            return _unknown("No verified ALTRepo advisory mapping is configured for this ALT Linux branch.")
         return _unknown("Security update metadata is stale or its freshness cannot be established.")
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
         return _unknown("Security update count is missing or invalid.")
+    if data.get("advisory_source") == "ALTRepo":
+        branch = data.get("branch")
+        age = data.get("cache_age_seconds")
+        installed_count = data.get("installed_package_count")
+        packages = data.get("pending_security_packages")
+        ambiguous_count = data.get("ambiguous_package_count", 0)
+        if (branch != "p10" or not isinstance(age, int) or isinstance(age, bool)
+                or age < 0 or age > 7 * 24 * 60 * 60
+                or not isinstance(installed_count, int) or isinstance(installed_count, bool)
+                or installed_count < 1 or data.get("security_advisories_supported") is not True
+                or not isinstance(packages, list)
+                or len(packages) != count
+                or not isinstance(ambiguous_count, int) or isinstance(ambiguous_count, bool)
+                or ambiguous_count < 0
+                or data.get("comparison_complete") is not (ambiguous_count == 0)):
+            return _unknown("ALTRepo cache metadata or installed RPM inventory is incomplete.")
+        seen_names = set()
+        for package in packages:
+            if (not isinstance(package, dict)
+                    or not isinstance(package.get("name"), str)
+                    or not package["name"]
+                    or any(char.isspace() for char in package["name"])
+                    or package["name"] in seen_names
+                    or not isinstance(package.get("errata_id"), str)
+                    or not package["errata_id"].startswith("ALT-PU-")
+                    or not isinstance(package.get("installed_version"), str)
+                    or not isinstance(package.get("fixed_version"), str)
+                    or not isinstance(package.get("vulnerability_count"), int)
+                    or isinstance(package.get("vulnerability_count"), bool)
+                    or package["vulnerability_count"] < 1):
+                return _unknown("ALTRepo pending package evidence is malformed.")
+            seen_names.add(package["name"])
+        if count:
+            names = ", ".join(item["name"] for item in packages[:10])
+            suffix = " (and more)" if count > 10 else ""
+            return _result(
+                FindingStatus.FAIL,
+                "Installed packages are below ALTRepo security-fixed versions.",
+                Confidence.HIGH,
+                "{} package(s) have pending security fixes: {}{}. Package contents were not changed{}.".format(
+                    count, names, suffix,
+                    ", and {} additional package(s) could not be compared because of non-zero epochs".format(
+                        ambiguous_count
+                    ) if ambiguous_count else ""
+                ),
+            )
+        if ambiguous_count:
+            return _unknown("No comparable package was found below its security-fixed version, but {} package(s) use non-zero RPM epochs that the ALTRepo API does not expose.".format(ambiguous_count))
+        return _result(
+            FindingStatus.PASS,
+            "The current ALTRepo p10 advisory cache reports no installed package below its known security-fixed version.",
+            Confidence.MEDIUM,
+            "Comparison covers public ALT-PU records with vulnerability references, the installed RPM inventory, and a cache no older than seven days. It does not prove that ALTRepo contains every upstream advisory.",
+        )
     if count:
         return _result(
             FindingStatus.FAIL,

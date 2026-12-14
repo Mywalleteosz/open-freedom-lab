@@ -12,6 +12,7 @@ from typing import Dict, Iterable, Optional, Tuple
 
 from .contracts import CollectorContext, CollectorResult, CollectorStatus, Evidence
 from .secure_runner import SecureRunner
+from .advisory_cache import compare_evr, load_advisory_cache
 
 
 MAX_SOURCE_BYTES = 16 * 1024
@@ -107,6 +108,63 @@ def _read_fixed_file(path, max_bytes=MAX_SOURCE_BYTES):
     finally:
         if fd is not None:
             os.close(fd)
+
+
+def _parse_rpm_inventory(output):
+    """Parse a bounded RPM query; retain package metadata only in memory."""
+    packages = {}
+    lines = output.splitlines()
+    if not lines or len(lines) > 20000:
+        return None
+    for line in lines:
+        fields = line.split("\t")
+        if len(fields) != 4:
+            return None
+        name, epoch_text, version, release = fields
+        if (not name or len(name) > 128
+                or not all(char.isalnum() or char in "._+:-" for char in name)
+                or not version or len(version) > 256
+                or not all(char.isalnum() or char in "._+~^-" for char in version)
+                or not release or len(release) > 256
+                or not all(char.isalnum() or char in "._+~^-" for char in release)):
+            return None
+        try:
+            epoch = 0 if epoch_text in ("", "(none)", "(null)") else int(epoch_text)
+        except ValueError:
+            return None
+        if epoch < 0:
+            return None
+        packages.setdefault(name, []).append((epoch, version, release))
+    return packages
+
+
+def _evaluate_altlinux_security_updates(installed, cache):
+    fixes = {item["name"]: item for item in cache["packages"]}
+    pending = []
+    ambiguous = set()
+    for name, fixed in fixes.items():
+        installed_versions = installed.get(name)
+        if not installed_versions:
+            continue
+        for epoch, version, release in installed_versions:
+            if epoch != 0:
+                ambiguous.add(name)
+                continue
+            if compare_evr(
+                (epoch, version, release),
+                (fixed["epoch"], fixed["version"], fixed["release"]),
+            ) < 0:
+                pending.append({
+                    "name": name,
+                    "installed_version": version,
+                    "installed_release": release,
+                    "fixed_version": fixed["version"],
+                    "fixed_release": fixed["release"],
+                    "errata_id": fixed["errata_id"],
+                    "vulnerability_count": fixed["vulnerability_count"],
+                })
+                break
+    return sorted(pending, key=lambda item: item["name"]), sorted(ambiguous)
 
 
 def _parse_os_release(raw):
@@ -645,6 +703,77 @@ class BaseCollector:
                              and bool(apt_info.st_mode & 0o111))
             rpm_available = (rpm_info is not None and stat.S_ISREG(rpm_info.st_mode)
                              and bool(rpm_info.st_mode & 0o111))
+            if os_info.get("ID") == "altlinux" and apt_available and rpm_available:
+                manager = "apt"
+                version_id = os_info.get("VERSION_ID", "")
+                if version_id.split(".", 1)[0] != "10":
+                    return Evidence(
+                        _evidence_id(context.audit_id, source_id), source_id, _now(),
+                        CollectorStatus.OK, {
+                            "manager": manager, "metadata_state": "unsupported",
+                            "security_updates_count": None,
+                            "security_advisories_supported": False,
+                            "reason_code": "ALT_LINUX_BRANCH_UNSUPPORTED",
+                            "package_lists_refreshed": False, "packages_changed": False,
+                        }, ["ALT_LINUX_BRANCH_UNSUPPORTED"],
+                    )
+                cache, cache_error, cache_age = load_advisory_cache("p10")
+                if cache_error:
+                    return Evidence(
+                        _evidence_id(context.audit_id, source_id), source_id, _now(),
+                        CollectorStatus.OK, {
+                            "manager": manager, "metadata_state": "stale",
+                            "security_updates_count": None,
+                            "security_advisories_supported": False,
+                            "reason_code": cache_error,
+                            "branch": "p10", "cache_age_seconds": cache_age,
+                            "package_lists_refreshed": False, "packages_changed": False,
+                        }, [cache_error],
+                    )
+                result = self.runner.run("system.rpm_packages")
+                if result.status != "ok" or result.truncated:
+                    return self._error_evidence(
+                        context, source_id,
+                        result.error_code or "PACKAGE_INVENTORY_UNAVAILABLE",
+                    )
+                installed = _parse_rpm_inventory(
+                    result.stdout.decode("utf-8", "replace")
+                )
+                if installed is None:
+                    return self._error_evidence(
+                        context, source_id, "PACKAGE_INVENTORY_PARSE_ERROR"
+                    )
+                pending, ambiguous = _evaluate_altlinux_security_updates(installed, cache)
+                if ambiguous and not pending:
+                    return Evidence(
+                        _evidence_id(context.audit_id, source_id), source_id, _now(),
+                        CollectorStatus.OK, {
+                            "manager": manager, "metadata_state": "ambiguous",
+                            "security_updates_count": None,
+                            "security_advisories_supported": True,
+                            "reason_code": "PACKAGE_EPOCH_UNSUPPORTED",
+                            "branch": "p10", "cache_age_seconds": cache_age,
+                            "installed_package_count": sum(len(versions) for versions in installed.values()),
+                            "ambiguous_package_count": len(ambiguous),
+                            "package_lists_refreshed": False, "packages_changed": False,
+                        }, ["PACKAGE_EPOCH_UNSUPPORTED"],
+                    )
+                return Evidence(
+                    _evidence_id(context.audit_id, source_id), source_id, _now(),
+                    CollectorStatus.OK, {
+                        "manager": manager, "metadata_state": "current",
+                        "security_updates_count": len(pending),
+                        "security_advisories_supported": True,
+                        "advisory_source": "ALTRepo",
+                        "branch": "p10", "cache_age_seconds": cache_age,
+                        "installed_package_count": sum(len(versions) for versions in installed.values()),
+                        "pending_security_packages": pending,
+                        "ambiguous_package_count": len(ambiguous),
+                        "comparison_complete": not bool(ambiguous),
+                        "package_lists_refreshed": False,
+                        "packages_changed": False,
+                    }, [],
+                )
             if os_info.get("ID") == "altlinux" and apt_available:
                 manager = "apt"
             elif apt_available:
@@ -653,9 +782,6 @@ class BaseCollector:
                 manager = "rpm"
             else:
                 return self._error_evidence(context, source_id, "EXECUTABLE_NOT_FOUND")
-            # ALT APT package lists do not provide a verified security-advisory
-            # classification contract. Never infer security updates from ordinary
-            # package upgrades or stale local indexes.
             return Evidence(
                 _evidence_id(context.audit_id, source_id), source_id, _now(),
                 CollectorStatus.OK, {

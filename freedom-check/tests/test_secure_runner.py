@@ -37,6 +37,15 @@ class SecureRunnerContractTests(unittest.TestCase):
         self.assertEqual(mount_spec.executable, "/bin/findmnt")
         self.assertEqual(mount_spec.args, ("-rn", "-o", "TARGET,FSTYPE"))
 
+    def test_rpm_inventory_command_is_fixed_bounded_and_tab_delimited(self):
+        spec = DEFAULT_REGISTRY.get("system.rpm_packages")
+        self.assertEqual(spec.executable, "/usr/bin/rpm")
+        self.assertEqual(spec.args[:2], ("-qa", "--qf"))
+        self.assertIn("\t", spec.args[2])
+        self.assertIn("\n", spec.args[2])
+        self.assertEqual(spec.max_stdout_bytes, 512 * 1024)
+        self.assertNotIn("shell", spec.args)
+
     def test_new_security_commands_have_fixed_executables_and_arguments(self):
         self.assertEqual(
             DEFAULT_REGISTRY.get("security.nft_ruleset").executable,

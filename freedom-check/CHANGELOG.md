@@ -20,6 +20,8 @@
 
 ## Unreleased
 
+- FW-002: added an explicit HTTPS-verified ALTRepo p10 advisory-cache refresh and offline RPM EVR comparison. The audit path remains offline; stale/missing cache data and unsupported epochs fail closed.
+
 - P50.22: corrected the Helper transport documentation to reflect that the bounded production launcher exists but remains explicitly injected and not wired into the CLI. Added regression tests confirming the ordinary CLI rejects privileged opt-in flags and does not invoke the production launcher. No Helper installation, Polkit configuration, pkexec, sudo, or system changes.
 
 - P50.16: hardened final launcher cleanup so selector/stream close failures cannot mask the primary outcome; a `poll()` exception now triggers best-effort process-group cleanup. Added regression tests and documented residual OS-level cleanup limits. Fixture tests only; no pkexec, Polkit, sudo, installation, or system changes.

@@ -15,7 +15,9 @@ from typing import Dict, Optional, Tuple
 
 TRUSTED_EXECUTABLE_DIRS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin")
 MAX_COMMAND_TIMEOUT_SECONDS = 5.0
+DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024
+MAX_COMMAND_STDOUT_BYTES = 512 * 1024
 READ_CHUNK_BYTES = 4096
 TERMINATE_GRACE_SECONDS = 0.25
 MINIMAL_ENVIRONMENT = {
@@ -40,8 +42,8 @@ class CommandSpec:
     executable: str
     args: Tuple[str, ...] = ()
     timeout_seconds: float = 5.0
-    max_stdout_bytes: int = MAX_OUTPUT_BYTES
-    max_stderr_bytes: int = MAX_OUTPUT_BYTES
+    max_stdout_bytes: int = DEFAULT_MAX_OUTPUT_BYTES
+    max_stderr_bytes: int = DEFAULT_MAX_OUTPUT_BYTES
 
     def __post_init__(self):
         if not isinstance(self.command_id, str) or not self.command_id.strip():
@@ -56,7 +58,8 @@ class CommandSpec:
             raise ValueError("timeout_seconds exceeds the allowed range")
         for name in ("max_stdout_bytes", "max_stderr_bytes"):
             value = getattr(self, name)
-            if not isinstance(value, int) or isinstance(value, bool) or value <= 0 or value > MAX_OUTPUT_BYTES:
+            maximum = MAX_COMMAND_STDOUT_BYTES if name == "max_stdout_bytes" else MAX_OUTPUT_BYTES
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0 or value > maximum:
                 raise ValueError("{} exceeds the allowed range".format(name))
         if any("\x00" in arg for arg in self.args):
             raise ValueError("arguments cannot contain NUL bytes")
@@ -113,6 +116,11 @@ DEFAULT_REGISTRY = CommandRegistry((
     CommandSpec("system.mounts", "/bin/findmnt", ("-rn",)),
     CommandSpec("privacy.mount_inventory", "/bin/findmnt", ("-rn", "-o", "TARGET,FSTYPE")) ,
     CommandSpec("system.rpm_version", "/usr/bin/rpm", ("--version",)),
+    CommandSpec(
+        "system.rpm_packages", "/usr/bin/rpm",
+        ("-qa", "--qf", "%{NAME}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}\n"),
+        timeout_seconds=5.0, max_stdout_bytes=512 * 1024,
+    ),
     CommandSpec("system.smb_active", "/bin/systemctl", ("is-active", "smb")),
     CommandSpec("system.nmb_active", "/bin/systemctl", ("is-active", "nmb")),
     CommandSpec(

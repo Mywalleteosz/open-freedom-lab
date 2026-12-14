@@ -209,6 +209,83 @@ class NewSecurityEvaluatorTests(unittest.TestCase):
         self.assertEqual(result.status, FindingStatus.UNKNOWN)
         self.assertIn("ordinary upgrades", result.reason)
 
+    def test_altrepo_pending_security_package_fails(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "current",
+            "security_updates_count": 1, "advisory_source": "ALTRepo",
+            "branch": "p10", "cache_age_seconds": 60,
+            "security_advisories_supported": True,
+            "installed_package_count": 200,
+            "pending_security_packages": [{
+                "name": "openssl", "errata_id": "ALT-PU-2026-1234-1",
+                "installed_version": "3.2.0", "fixed_version": "3.2.1",
+                "vulnerability_count": 2,
+            }],
+            "ambiguous_package_count": 0, "comparison_complete": True,
+        })
+        self.assertEqual(result.status, FindingStatus.FAIL)
+        self.assertIn("openssl", result.reason)
+
+    def test_altrepo_empty_current_cache_passes(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "current",
+            "security_updates_count": 0, "advisory_source": "ALTRepo",
+            "branch": "p10", "cache_age_seconds": 60,
+            "security_advisories_supported": True,
+            "installed_package_count": 200,
+            "pending_security_packages": [],
+            "ambiguous_package_count": 0, "comparison_complete": True,
+        })
+        self.assertEqual(result.status, FindingStatus.PASS)
+
+    def test_altrepo_known_pending_package_fails_even_if_other_epoch_is_ambiguous(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "current",
+            "security_updates_count": 1, "advisory_source": "ALTRepo",
+            "branch": "p10", "cache_age_seconds": 60,
+            "security_advisories_supported": True,
+            "installed_package_count": 200,
+            "pending_security_packages": [{
+                "name": "openssl", "errata_id": "ALT-PU-2026-1234-1",
+                "installed_version": "3.2.0", "fixed_version": "3.2.1",
+                "vulnerability_count": 2,
+            }],
+            "ambiguous_package_count": 1, "comparison_complete": False,
+        })
+        self.assertEqual(result.status, FindingStatus.FAIL)
+
+    def test_altrepo_no_known_pending_with_ambiguous_epochs_is_unknown(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "current",
+            "security_updates_count": 0, "advisory_source": "ALTRepo",
+            "branch": "p10", "cache_age_seconds": 60,
+            "security_advisories_supported": True,
+            "installed_package_count": 200,
+            "pending_security_packages": [],
+            "ambiguous_package_count": 1, "comparison_complete": False,
+        })
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+
+    def test_altrepo_malformed_cache_metadata_is_unknown(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "current",
+            "security_updates_count": 0, "advisory_source": "ALTRepo",
+            "branch": "p11", "cache_age_seconds": 60,
+            "installed_package_count": 200,
+            "pending_security_packages": [],
+            "ambiguous_package_count": 0, "comparison_complete": True,
+        })
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+
+    def test_missing_altrepo_cache_is_unknown_with_refresh_guidance(self):
+        result = self.evaluate("FW-002", {
+            "manager": "apt", "metadata_state": "stale",
+            "security_updates_count": None,
+            "reason_code": "SECURITY_ADVISORY_CACHE_MISSING",
+        })
+        self.assertEqual(result.status, FindingStatus.UNKNOWN)
+        self.assertIn("refresh", result.reason)
+
     def test_security_updates_stale_metadata_unknown(self):
         self.assertEqual(self.evaluate("FW-002", {
             "manager": "apt", "metadata_state": "stale",

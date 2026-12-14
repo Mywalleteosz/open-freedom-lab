@@ -4,7 +4,7 @@ The collector layer is implemented in `freedom_check.collectors`.
 
 ## Groups
 
-- `SystemCollector`: OS release metadata, fixed `uname` and systemd inventory commands, fstab metadata, allowlisted kernel protection sysctls, and package-manager identification. Security-advisory counts remain unavailable unless a trusted advisory classification source is implemented.
+- SystemCollector: OS release metadata, fixed uname and systemd inventory commands, fstab metadata, allowlisted kernel protection sysctls, package-manager identification, and (on ALT Linux p10 only) installed RPM version comparison against an explicit local ALTRepo security-advisory cache.
 - `SecurityCollector`: account-count metadata, permissions metadata for selected critical paths, SSH daemon service/configuration metadata, nftables ruleset summary, separate `nftables.service` state metadata, and bounded SUID/SGID inventory under `/usr/bin` and `/usr/sbin`.
 - `NetworkCollector`: interface and route metadata, IP address and DNS configuration metadata, TCP/UDP listener summaries, established connection counts, listening process names, IPv6 configuration metadata, proxy-variable names, VPN-interface heuristics, and local service port labels.
 - `PrivacyCollector`: home-directory metadata, environment variable **names only**, selected sensitive-path metadata, history-file metadata, autostart metadata, temporary-directory permissions, logging configuration metadata, allowlisted telemetry configuration presence, sanitized removable/remote mount inventories, and journald retention setting names only.
@@ -15,7 +15,7 @@ The collector layer is implemented in `freedom_check.collectors`.
 - Enabled systemd unit files are requested separately. Only unit name, state, and preset are retained.
 - Firewall ruleset collection currently supports the nftables JSON interface only. It retains table and chain metadata (including hook and policy), plus an explicit `ruleset_state` (`present` or `empty`), not rule expressions, addresses, ports, or packet contents. A separate fixed `systemctl show` source records only the four allowlisted state fields for `nftables.service`; service state is not treated as proof of kernel ruleset state. Recognized permission-denied diagnostics are reduced to a sanitized `SOURCE_PERMISSION_DENIED` code; stderr is never retained in Evidence. An empty readable ruleset remains UNKNOWN rather than being treated as proof that the host is unprotected.
 - SSH collection uses fixed systemd metadata requests for `sshd.service` and a bounded `list-unit-files` inventory restricted to `sshd.service`, `ssh.service`, and `dropbear.service`. It retains only allowlisted unit names/states, the four state fields for `sshd.service`, and lstat metadata for `/etc/ssh/sshd_config` (owner, mode, size, file type). It does not inspect arbitrary unit names, running process command lines, SSH configuration contents, included files, host keys, or effective daemon options. If the primary unit is absent but the alternative-unit inventory is unavailable, applicability remains UNKNOWN.
-- Package collection identifies the local package-manager family from fixed OS metadata and executable metadata. It does not refresh package lists or run upgrades. ALT APT package metadata does not currently provide a verified security-advisory classification contract, so ordinary upgrades are never counted as security updates and FW-002 remains UNKNOWN.
+- Package collection identifies the local package-manager family from fixed OS metadata and executable metadata. On ALT Linux 10/p10, it reads a fresh owner-only cache created by the explicit freedom-check advisories refresh --branch p10 command, then runs a fixed read-only RPM inventory and compares installed RPM EVRs with the latest public ALTRepo ALT-PU package records containing vulnerability references. The audit path never contacts ALTRepo, refreshes APT indexes, or changes packages. The cache expires after seven days; missing, stale, malformed, unsupported-epoch, or unsupported-branch data remains UNKNOWN. Other distributions remain UNKNOWN until a verified advisory source is implemented.
 - SUID/SGID inventory is limited to regular files below `/usr/bin` and `/usr/sbin`, on the current filesystem, with a 5-second Secure Runner timeout and bounded output.
 - Kernel protection collection reads only seven fixed numeric `/proc/sys` values.
 
@@ -74,3 +74,7 @@ No live desktop audit was run during P13. Network parser tests use fixture strin
 
 
 Established-connection parsing accepts both `ss` output with a State column and the established-state form where `ss` omits that column. Queue fields are validated before endpoint parsing; literal endpoints and ports are not retained.
+
+## ALTRepo advisory cache
+
+The explicit refresh command uses HTTPS with normal certificate verification against the ALTRepo find_erratas API. It filters published p10 package records to non-discarded errata with vulnerability references and writes a bounded JSON cache atomically under the user's XDG cache directory (directory mode 0700, file mode 0600). No network access occurs during an audit.
