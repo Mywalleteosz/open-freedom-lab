@@ -47,6 +47,30 @@ class CLIBasicTests(unittest.TestCase):
         self.assertIn("Auto-fix: disabled", output)
         self.assertIn("Network: disabled", output)
 
+    def test_advisory_refresh_is_explicit_and_reports_cache_metadata(self):
+        cache = {
+            "branch": "p10", "errata_records_scanned": 120,
+            "packages": [{"name": "openssl"}],
+            "retrieved_at": "2026-12-14T00:00:00+00:00",
+        }
+        with mock.patch("freedom_check.advisory_cache.refresh_advisory_cache",
+                        return_value=cache) as refresh:
+            code, output, errors = self.capture(["advisories", "refresh"])
+        self.assertEqual(code, cli.EXIT_PASS)
+        self.assertEqual(errors, "")
+        self.assertIn("ALTRepo advisory cache refreshed", output)
+        self.assertIn("Security-fixed packages indexed: 1", output)
+        refresh.assert_called_once_with(branch="p10")
+
+    def test_advisory_refresh_failure_is_reported(self):
+        from freedom_check.advisory_cache import AdvisoryCacheError
+        with mock.patch("freedom_check.advisory_cache.refresh_advisory_cache",
+                        side_effect=AdvisoryCacheError("fixture failure")):
+            code, output, errors = self.capture(["advisories", "refresh"])
+        self.assertEqual(code, cli.EXIT_EXECUTION)
+        self.assertEqual(output, "")
+        self.assertIn("fixture failure", errors)
+
     def test_rules_list_contains_37_rules(self):
         code, output, _ = self.capture(["rules", "list"])
         self.assertEqual(code, cli.EXIT_PASS)

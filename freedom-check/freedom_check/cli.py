@@ -64,6 +64,17 @@ def _parser():
               "may request Polkit authentication"),
     )
 
+    advisories = sub.add_parser(
+        "advisories", help="manage the optional local security-advisory cache"
+    )
+    advisories_sub = advisories.add_subparsers(
+        dest="advisories_command", required=True
+    )
+    refresh = advisories_sub.add_parser(
+        "refresh", help="download the public ALTRepo p10 security update index"
+    )
+    refresh.add_argument("--branch", choices=("p10",), default="p10")
+
     history = sub.add_parser("history", help="show previously saved audits")
     history.add_argument("--limit", type=_history_limit, default=20)
 
@@ -292,7 +303,7 @@ def main(argv=None):
             print("Python: {}".format(platform.python_version()))
             print("Profile available: desktop")
             print("Depth available: balanced")
-            print("Network: disabled by application design")
+            print("Network: disabled during audit; advisory refresh uses explicit HTTPS")
             print("Auto-fix: disabled")
             return EXIT_PASS
         if args.command == "rules":
@@ -302,6 +313,20 @@ def main(argv=None):
             return _show_rule(args.rule_id)
         if args.command == "audit":
             return _audit(args)
+        if args.command == "advisories":
+            from .advisory_cache import AdvisoryCacheError, advisory_cache_path, refresh_advisory_cache
+            try:
+                cache = refresh_advisory_cache(branch=args.branch)
+            except AdvisoryCacheError as exc:
+                print("Advisory refresh failed: {}".format(str(exc)), file=sys.stderr)
+                return EXIT_EXECUTION
+            print("ALTRepo advisory cache refreshed.")
+            print("Branch: {}".format(cache["branch"]))
+            print("Errata records scanned: {}".format(cache["errata_records_scanned"]))
+            print("Security-fixed packages indexed: {}".format(len(cache["packages"])))
+            print("Retrieved: {}".format(cache["retrieved_at"]))
+            print("Cache path: {}".format(advisory_cache_path(args.branch)))
+            return EXIT_PASS
         if args.command == "history":
             for item in _read_history(_default_db_path(), args.limit):
                 print("{audit_id}  {status}  {started_at}  {profile_id}/{depth}".format(**item))

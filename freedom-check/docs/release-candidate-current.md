@@ -59,3 +59,7 @@ The following remain outside this verification:
 - deployment or package publication;
 - privileged Helper installation or polkit changes;
 - a live host audit or stable-release claim.
+
+## FW-002 follow-up — ALT Linux p10
+
+The optional ALTRepo integration is now implemented for ALT Linux 10/p10. Populate the local advisory cache explicitly with freedom-check advisories refresh --branch p10. Until a fresh cache is present, live FW-002 results remain UNKNOWN. Normal audits remain offline; other branches and distributions remain outside the verified advisory mapping.

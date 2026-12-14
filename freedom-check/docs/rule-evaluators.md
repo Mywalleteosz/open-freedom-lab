@@ -4,14 +4,14 @@ Implementation is in `freedom_check/rule_evaluators.py`. Evaluators are pure fun
 
 ## Current coverage
 
-All 37 catalog rules have evidence-bound evaluator functions. No rule uses an UNKNOWN-only placeholder. Privacy collectors provide metadata-only evidence for PR-006, PR-007, PR-010, PR-011, and PR-012. FW-002 remains UNKNOWN in live audits because package-update evidence is not currently collected.
+All 37 catalog rules have evidence-bound evaluator functions. No rule uses an UNKNOWN-only placeholder. Privacy collectors provide metadata-only evidence for PR-006, PR-007, PR-010, PR-011, and PR-012. FW-002 supports ALT Linux 10/p10 when a fresh local ALTRepo advisory cache is present; other branches and distributions remain UNKNOWN.
 
 ### Security — evaluator predicates
 
 | Rule | Predicate | Operational limitation |
 |---|---|---|
 | FW-001 | OS identity metadata present | Identity only |
-| FW-002 | Current package metadata reports pending security updates | Evaluator contract exists; package-metadata collector is still unavailable, so live audits remain UNKNOWN |
+| FW-002 | Installed ALT Linux p10 RPM EVRs are compared with the latest public ALTRepo package errata containing vulnerability references | Requires explicit cache refresh no older than seven days; only p10 is supported; non-zero package epochs remain UNKNOWN |
 | FW-003 | Active systemd service inventory is structurally valid | Inventory only; does not decide whether a service is necessary or safe |
 | FW-004 | Enabled systemd unit-file inventory is structurally valid | Inventory only; does not decide whether a service should be enabled |
 | FW-005 | All identified nftables input filter base chains have drop/reject policy | nftables only; rule expressions and alternative firewall backends are not inspected; non-default-deny remains UNKNOWN |
@@ -62,7 +62,7 @@ Security contains 13 rules (FW-001–FW-013). Network and Privacy each contain 1
 
 ### Operational coverage limits
 
-- FW-002 remains UNKNOWN in live audits because its package-update evidence source is unavailable.
+- FW-002 is evaluated on ALT Linux 10/p10 only when a fresh, validated ALTRepo cache exists. The audit compares installed RPM versions with latest known package versions from public ALT-PU errata containing vulnerability references. Explicit cache refresh is the only network operation; normal audits read local cache data only. Other branches, stale/missing caches, malformed inventories, and non-zero package epochs that cannot be compared remain UNKNOWN.
 - PR-006, PR-007, PR-010, PR-011, and PR-012 have operational metadata-only collectors. Their conclusions are limited to the documented fixed allowlists and heuristics.
 - No catalog rule uses the generic UNKNOWN-only placeholder evaluator.
 - No evaluator proves the absence of compromise or vulnerabilities.
@@ -76,7 +76,7 @@ Security contains 13 rules (FW-001–FW-013). Network and Privacy each contain 1
 - FW-010 FAIL is limited to direct metadata evidence of group/other-writable SUID/SGID files or non-root-owned SUID files. The inventory does not cover the whole filesystem.
 - FW-012 uses a documented desktop baseline: ASLR >=2; kptr_restrict, dmesg_restrict, ptrace_scope, protected_hardlinks, protected_symlinks, and unprivileged_bpf_disabled >=1. Missing keys produce UNKNOWN.
 - FW-013 requires complete fixed systemd service/socket inventories, an allowlist-based process-name inventory, and a local listener inventory. Any detected active SMB-related unit, known daemon process, or standard SMB/NetBIOS listener yields UNKNOWN for review. PASS means no such signal was found in those bounded inventories; custom daemon names, non-standard ports, Samba configuration/shares, and remote exposure remain outside scope.
-- FW-002 expects manager (apt or rpm), metadata_state=current, and a non-negative security_updates_count. Stale or unknown metadata returns UNKNOWN. No package refresh, installation, or upgrade is performed.
+- FW-002 expects ALT Linux 10/p10 manager metadata, a fresh local ALTRepo cache, a complete installed RPM inventory, and consistent package/version evidence. A known installed package below its security-fixed EVR yields FAIL; no known outdated package yields PASS only when every matched package comparison is supported. Cache refresh is explicit and HTTPS-verified; no APT index refresh, package installation, or upgrade is performed by the audit.
 - Network inventory evaluators intentionally do not classify open ports, routes, interfaces, or active connections as vulnerabilities by themselves.
 - NW-006, NW-007, and NW-012 accept a structurally valid empty inventory as PASS; NW-001, NW-003, and NW-009 require at least one interface/route record.
 - NW-010 inspects proxy variable names only; it does not inspect values or parse desktop/application-specific proxy configuration.

@@ -8,7 +8,8 @@ from freedom_check.collectors import (
     FILE_SOURCES, NetworkCollector, PrivacyCollector, SecurityCollector,
     SystemCollector, _parse_ip_brief, _parse_ip_json, _parse_nft_ruleset,
     _parse_os_release, _parse_ss, _parse_sshd_state, _parse_suid_sgid, _parse_mount_inventory,
-    _parse_log_retention_names, _parse_ssh_unit_inventory, _parse_smb_unit_inventory,
+    _parse_log_retention_names, _parse_ssh_unit_inventory, _parse_rpm_inventory,
+    _evaluate_altlinux_security_updates, _parse_smb_unit_inventory,
     _parse_smb_processes, _parse_smb_listeners, _read_fixed_file,
 )
 from freedom_check.contracts import CollectorContext, CollectorStatus, Evidence
@@ -294,24 +295,86 @@ class CollectorBehaviorTests(unittest.TestCase):
         self.assertEqual(result.evidence["os-release"].status, CollectorStatus.UNAVAILABLE)
         self.assertEqual(result.evidence["package-metadata"].status, CollectorStatus.UNAVAILABLE)
 
-    def test_package_metadata_detects_alt_apt_without_claiming_security_updates(self):
+    def test_rpm_inventory_parser_and_altrepo_version_matching(self):
+        installed = _parse_rpm_inventory(
+            "openssl\t0\t3.2.0\talt1\n"
+            "bash\t0\t4.4.23\talt1\n"
+        )
+        self.assertEqual(len(installed), 2)
+        cache = {"packages": [{
+            "name": "openssl", "epoch": 0, "version": "3.2.1",
+            "release": "alt1", "errata_id": "ALT-PU-2026-1234-1",
+            "vulnerability_count": 2,
+        }]}
+        pending, ambiguous = _evaluate_altlinux_security_updates(installed, cache)
+        self.assertFalse(ambiguous)
+        self.assertEqual([item["name"] for item in pending], ["openssl"])
+
+    def test_altrepo_comparison_marks_nonzero_epoch_as_ambiguous(self):
+        installed = {"openssl": [(1, "3.2.0", "alt1")]}
+        cache = {"packages": [{
+            "name": "openssl", "epoch": 0, "version": "3.2.1",
+            "release": "alt1", "errata_id": "ALT-PU-2026-1234-1",
+            "vulnerability_count": 2,
+        }]}
+        pending, ambiguous = _evaluate_altlinux_security_updates(installed, cache)
+        self.assertEqual(pending, [])
+        self.assertEqual(ambiguous, ["openssl"])
+
+    def test_rpm_inventory_parser_rejects_malformed_rows(self):
+        self.assertIsNone(_parse_rpm_inventory("openssl\t0\t3.2.0\n"))
+        self.assertIsNone(_parse_rpm_inventory("bad name\t0\t1.0\talt1\n"))
+
+    def test_package_metadata_uses_fresh_altrepo_cache_and_read_only_rpm_inventory(self):
         from types import SimpleNamespace
         fake_stat = SimpleNamespace(st_mode=0o100755, st_uid=0, st_size=4096)
+        cache = {"packages": [{
+            "name": "openssl", "epoch": 0, "version": "3.2.1",
+            "release": "alt1", "errata_id": "ALT-PU-2026-1234-1",
+            "vulnerability_count": 2,
+        }]}
+        command_result = mock.Mock(
+            status="ok", truncated=False, error_code=None,
+            stdout=b"openssl\t0\t3.2.0\talt1\nbash\t0\t4.4.23\talt1\n",
+        )
+        collector = SystemCollector(runner=mock.Mock())
+        collector.runner.run.return_value = command_result
         with mock.patch("freedom_check.collectors._read_fixed_file",
                         return_value=('ID=altlinux\nVERSION_ID="10.4"\n', None)), \
              mock.patch("freedom_check.collectors._safe_stat",
-                        return_value=(fake_stat, None)):
-            evidence = SystemCollector()._collect_source(
+                        return_value=(fake_stat, None)), \
+             mock.patch("freedom_check.collectors.load_advisory_cache",
+                        return_value=(cache, None, 60)):
+            evidence = collector._collect_source(
                 "package-metadata", context(["package-metadata"]))
         self.assertEqual(evidence.status, CollectorStatus.OK)
         self.assertEqual(evidence.data["manager"], "apt")
-        self.assertEqual(evidence.data["metadata_state"], "unsupported")
-        self.assertIsNone(evidence.data["security_updates_count"])
-        self.assertIsNone(evidence.data["ordinary_updates_count"])
-        self.assertFalse(evidence.data["security_advisories_supported"])
+        self.assertEqual(evidence.data["metadata_state"], "current")
+        self.assertEqual(evidence.data["security_updates_count"], 1)
+        self.assertEqual(evidence.data["pending_security_packages"][0]["name"], "openssl")
+        self.assertEqual(evidence.data["branch"], "p10")
         self.assertFalse(evidence.data["package_lists_refreshed"])
         self.assertFalse(evidence.data["packages_changed"])
-        self.assertIn("SECURITY_ADVISORY_METADATA_UNAVAILABLE", evidence.warnings)
+        collector.runner.run.assert_called_once_with("system.rpm_packages")
+        self.assertNotIn("bash", repr(evidence.data))
+
+    def test_package_metadata_without_altrepo_cache_stays_unknown_and_runs_no_package_query(self):
+        from types import SimpleNamespace
+        fake_stat = SimpleNamespace(st_mode=0o100755, st_uid=0, st_size=4096)
+        collector = SystemCollector(runner=mock.Mock())
+        with mock.patch("freedom_check.collectors._read_fixed_file",
+                        return_value=('ID=altlinux\nVERSION_ID="10.4"\n', None)), \
+             mock.patch("freedom_check.collectors._safe_stat",
+                        return_value=(fake_stat, None)), \
+             mock.patch("freedom_check.collectors.load_advisory_cache",
+                        return_value=(None, "SECURITY_ADVISORY_CACHE_MISSING", None)):
+            evidence = collector._collect_source(
+                "package-metadata", context(["package-metadata"]))
+        self.assertEqual(evidence.status, CollectorStatus.OK)
+        self.assertEqual(evidence.data["metadata_state"], "stale")
+        self.assertIsNone(evidence.data["security_updates_count"])
+        self.assertEqual(evidence.data["reason_code"], "SECURITY_ADVISORY_CACHE_MISSING")
+        collector.runner.run.assert_not_called()
 
     def test_sshd_state_parser_retains_only_allowlisted_fields(self):
         parsed = _parse_sshd_state(
