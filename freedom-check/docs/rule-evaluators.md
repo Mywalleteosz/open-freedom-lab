@@ -22,7 +22,7 @@ All 37 catalog rules have evidence-bound evaluator functions. No rule uses an UN
 | FW-010 | Bounded SUID/SGID inventory for writable privileged files and non-root-owned SUID files | Only regular files below /usr/bin and /usr/sbin |
 | FW-011 | Mounted-filesystem inventory availability | Inventory only |
 | FW-012 | Seven allowlisted kernel sysctl values against desktop baseline | Kernel/distribution-specific policy may require review |
-| FW-013 | Confirms the inspected smb and nmb systemd services report inactive | Does not inspect Samba configuration, shares, custom units, standalone processes, other SMB servers, or network exposure |
+| FW-013 | Confirms fixed SMB-related systemd service/socket inventory, known daemon process names, and standard SMB/NetBIOS listener ports contain no active server signal | Does not inspect Samba configuration/shares, unknown daemon names, non-standard ports, or remote network exposure |
 
 Security contains 13 rules (FW-001–FW-013). Network and Privacy each contain 12 rules.
 
@@ -75,7 +75,7 @@ Security contains 13 rules (FW-001–FW-013). Network and Privacy each contain 1
 - FW-005 PASS is limited to the nftables input-chain default policy. Accept policy, missing input chain, or mixed policies remain UNKNOWN; another firewall backend may be active.
 - FW-010 FAIL is limited to direct metadata evidence of group/other-writable SUID/SGID files or non-root-owned SUID files. The inventory does not cover the whole filesystem.
 - FW-012 uses a documented desktop baseline: ASLR >=2; kptr_restrict, dmesg_restrict, ptrace_scope, protected_hardlinks, protected_symlinks, and unprivileged_bpf_disabled >=1. Missing keys produce UNKNOWN.
-- FW-013 confirms only the active-state metadata of the inspected smb and nmb systemd units. It does not establish that no SMB server or network exposure exists.
+- FW-013 requires complete fixed systemd service/socket inventories, an allowlist-based process-name inventory, and a local listener inventory. Any detected active SMB-related unit, known daemon process, or standard SMB/NetBIOS listener yields UNKNOWN for review. PASS means no such signal was found in those bounded inventories; custom daemon names, non-standard ports, Samba configuration/shares, and remote exposure remain outside scope.
 - FW-002 expects manager (apt or rpm), metadata_state=current, and a non-negative security_updates_count. Stale or unknown metadata returns UNKNOWN. No package refresh, installation, or upgrade is performed.
 - Network inventory evaluators intentionally do not classify open ports, routes, interfaces, or active connections as vulnerabilities by themselves.
 - NW-006, NW-007, and NW-012 accept a structurally valid empty inventory as PASS; NW-001, NW-003, and NW-009 require at least one interface/route record.

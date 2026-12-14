@@ -60,7 +60,7 @@ def build_default_catalog():
         ("FW-010", "SUID/SGID inventory", "security", "suid-sgid", Severity.MEDIUM),
         ("FW-011", "Mounted filesystems", "security", "mounts", Severity.INFO),
         ("FW-012", "Kernel protection metadata", "security", "kernel-protections", Severity.MEDIUM),
-        ("FW-013", "Samba service state", "security", "samba-metadata", Severity.MEDIUM),
+        ("FW-013", "SMB server inventory", "security", "samba-metadata", Severity.MEDIUM),
         ("NW-001", "Network interfaces", "network", "ip-links", Severity.INFO),
         ("NW-002", "IP address metadata", "network", "ip-addresses", Severity.INFO),
         ("NW-003", "Routing table", "network", "routes", Severity.INFO),

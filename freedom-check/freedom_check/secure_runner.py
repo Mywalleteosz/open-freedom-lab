@@ -145,6 +145,16 @@ DEFAULT_REGISTRY = CommandRegistry((
          "-p", "UnitFileState", "nmb.service"),
     ),
     CommandSpec(
+        "systemd.smb_services", "/bin/systemctl",
+        ("list-units", "--all", "--type=service", "--no-legend", "--no-pager"),
+    ),
+    CommandSpec(
+        "systemd.smb_sockets", "/bin/systemctl",
+        ("list-units", "--all", "--type=socket", "--no-legend", "--no-pager"),
+    ),
+    CommandSpec("security.smb_processes", "/bin/ps", ("-eo", "comm=")),
+    CommandSpec("security.smb_listeners", "/usr/sbin/ss", ("-H", "-lntu")),
+    CommandSpec(
         "systemd.ssh_units", "/bin/systemctl",
         ("list-unit-files", "--type=service", "--no-legend", "--no-pager"),
     ),
