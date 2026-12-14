@@ -55,6 +55,7 @@ Freedom Check targets Linux desktops, including Simply Linux 10.4 / ALT Linux p1
 See:
 - [Freedom Check usage and project status](freedom-check/README.md)
 - [Installation and packaging](freedom-check/docs/installation.md)
+- [Testing strategy and CI workflow](freedom-check/docs/testing.md)
 - [Security policy](freedom-check/SECURITY.md)
 - [Contribution guide](freedom-check/CONTRIBUTING.md)
 - [Threat model](freedom-check/docs/threat-model.md)
