@@ -18,7 +18,7 @@ This result applies to the source tree at the time of verification. See [release
 
 The repository workflow is defined in `.github/workflows/tests.yml`. It runs the same pytest suite on Python 3.9 and 3.14, with read-only repository permissions and a 15-minute job timeout.
 
-The workflow is configured for pushes to `main`, `chore/**`, and `ci/**`, pull requests targeting `main`, and manual dispatch. Once this branch is pushed, its push event can run the matrix checks. Pull-request checks become available after the workflow is merged into the repository's default branch.
+The workflow is active on the repository's default branch. It runs on pushes to `main`, `chore/**`, and `ci/**`, pull requests targeting `main`, and manual dispatch. Pull requests targeting `main` receive the Python 3.9 and 3.14 matrix checks; the workflow uses read-only repository permissions and a 15-minute job timeout.
 
 ## Coverage
 

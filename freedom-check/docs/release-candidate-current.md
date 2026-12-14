@@ -53,7 +53,7 @@ The current evidence supports a **locally validated development candidate**. Sou
 - The local `main` branch tracks `origin/main`; the baseline working tree was clean after publication.
 - Git author identity is configured locally for this repository only.
 
-This documentation and CI update is proposed in pull request #1 from `chore/github-actions-ci`. It is not part of `main` until the pull request is reviewed and merged. No version tag or GitHub Release has been created. The Python package has not been published to a package index.
+The documentation and CI update was merged into `main` through pull request #1 on 2026-12-14. The merge commit is `eb3d56f9fb7111dbb7ffdfd8fb38c0e21da89401`. The GitHub Actions workflow is active on the default branch and its post-merge push run completed successfully for Python 3.9 and 3.14. No version tag or GitHub Release has been created. The Python package has not been published to a package index.
 
 The following remain outside this verification:
 - deployment or package publication;
