@@ -10,7 +10,7 @@
 - Python: 3.9.20
 - Runtime dependencies: Python standard library only
 - Build backend: `setuptools.build_meta`
-- Status: validated development candidate; not a stable release and not published
+- Status: validated development candidate; not a stable release. The source repository is public; no package or GitHub Release has been published.
 
 ## Source and test validation
 
@@ -46,14 +46,14 @@ Existing P9/P29 archives under the project-local `dist/` directory are historica
 
 ## Release decision
 
-The current evidence supports a **locally validated development candidate**. Repository preparation status as of 2026-12-14:
+The current evidence supports a **locally validated development candidate**. Source publication status as of 2026-12-14:
 - The umbrella Git repository is initialized on `main`.
-- A public, empty GitHub repository exists at `https://github.com/Mywalleteosz/open-freedom-lab`.
+- The public GitHub repository is available at `https://github.com/Mywalleteosz/open-freedom-lab`.
+- The initial source commit, `6b23e7ad24a54b7ae838d55f496e4750463c9f8b`, is published on `main`.
+- The local `main` branch tracks `origin/main`; the baseline working tree was clean after publication.
 - Git author identity is configured locally for this repository only.
-- No files have been staged; the Git index is empty.
-- No commit, tag, remote configuration, push, or GitHub release has been created.
 
-Staging, committing, tagging, configuring a remote, pushing source, and creating a release remain separate actions requiring explicit approval. This document records repository state; it does not itself authorize those actions.
+This documentation and CI update is proposed in pull request #1 from `chore/github-actions-ci`. It is not part of `main` until the pull request is reviewed and merged. No version tag or GitHub Release has been created. The Python package has not been published to a package index.
 
 The following remain outside this verification:
 - deployment or package publication;

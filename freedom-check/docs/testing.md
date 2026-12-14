@@ -14,6 +14,12 @@ A second run against the clean publication-source copy completed with **433 pass
 
 This result applies to the source tree at the time of verification. See [release-candidate-current.md](release-candidate-current.md) for the verification scope.
 
+## Continuous integration
+
+The repository workflow is defined in `.github/workflows/tests.yml`. It runs the same pytest suite on Python 3.9 and 3.14, with read-only repository permissions and a 15-minute job timeout.
+
+The workflow is configured for pushes to `main`, `chore/**`, and `ci/**`, pull requests targeting `main`, and manual dispatch. Once this branch is pushed, its push event can run the matrix checks. Pull-request checks become available after the workflow is merged into the repository's default branch.
+
 ## Coverage
 
 - Unit tests for contracts, the 37-rule catalog, evidence semantics, rule predicates, and aggregation.
